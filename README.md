@@ -1,13 +1,10 @@
-# WIDTH Identity Verification iOS SDK (KYC/KYB)
+# WIDTH Identity Verification iOS SDK
 
 Version: `1.0.2`
 
 A drop-in SDK for the WIDTH identity verification flow (KYC/KYB). You import one
 module and call one entry point; the SDK presents the full capture / liveness /
 review UI and returns a single result.
-
-- Homepage: https://www.width.com/
-- Support: long@width.com
 
 ## Requirements
 
@@ -37,8 +34,16 @@ targets: [
 
 ### Option B — CocoaPods
 
+`WidthIdentity` is published to WIDTH's private Specs repo, so declare that
+source in your `Podfile`:
+
 ```ruby
-pod 'WidthIdentity', '~> 1.0.2'
+source 'https://github.com/width-com/Specs.git'
+source 'https://cdn.cocoapods.org/'   # default trunk, for any public pods
+
+target 'YourApp' do
+  pod 'WidthIdentity', '~> 1.0.2'
+end
 ```
 
 Then `pod install`.
