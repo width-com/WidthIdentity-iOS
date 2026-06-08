@@ -28,8 +28,8 @@ let package = Package(
         .library(name: "WidthIdentity", targets: ["WidthIdentity", "SecCamera", "onnxruntime"])
     ],
     targets: [
-        .binaryTarget(name: "WidthIdentity", url: "https://maven.width.com/repository/sdk-releases/com/width/identity/ios/WidthIdentity/1.0.2/WidthIdentity-1.0.2.zip",  checksum: "62f0e7b6b3589ed623de550185b27db517b2e8f0a7ce28d6af3324d09f7b4a3c"),
+        .binaryTarget(name: "WidthIdentity", url: "https://maven.width.com/repository/sdk-releases/com/width/identity/ios/WidthIdentity/1.0.2/WidthIdentity-1.0.2.zip",  checksum: "c00fb7b461070f72f71ba696a3ee5a6c3e89836733ab48188cbbd8e195dc09b4"),
         .binaryTarget(name: "SecCamera",     url: "https://maven.width.com/repository/sdk-releases/com/width/identity/ios/SecCamera/1.0.2/SecCamera-1.0.2.zip", checksum: "85e5bd28efb9ff475ed73d58b08a06b2424de7a09a926b1b27e4e2874141d435"),
-        .binaryTarget(name: "onnxruntime",   url: "https://maven.width.com/repository/sdk-releases/com/width/identity/ios/onnxruntime/1.0.2/onnxruntime-1.0.2.zip",    checksum: "1cb92d5ebb20fe6577ec0cde54176891fdd10299357ba504aab80a61b745b0d4"),
+        .binaryTarget(name: "onnxruntime",   url: "https://maven.width.com/repository/sdk-releases/com/width/identity/ios/onnxruntime/1.0.2/onnxruntime-1.0.2.zip",    checksum: "e1d43dbb86bbd0dc04d98afa289df8ae4b6cb2584eb4498d3c42fa7373227cbe"),
     ]
 )

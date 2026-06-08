@@ -136,29 +136,27 @@ struct ContentView: View {
 }
 ```
 
-### Builder style (alternative)
+### Sumsub-style entry (alternative)
 
-A fluent builder assembles the same input and delivers a single result through
-`onCompleted`.
+If your team is migrating from Sumsub, `WIDTHMobileSDK` offers the same call shape
+as Sumsub's native iOS SDK — construct, set properties / handlers, then `present`:
 
 ```swift
 import WidthIdentity
 
-let sdk = try WidthMobileSDK.Builder()
-    .withAccessToken("YOUR_SDK_TOKEN")
-    .withCredentials(appId: "YOUR_APP_ID", apiKey: "YOUR_API_KEY", domain: "YOUR_DOMAIN")
-    .withApplicant(customerId: "user-123", email: "user@example.com")
-    .withForcedDayNightMode(.night)        // optional; omit to follow the system
-    .withEventLogger(MyLogger())           // optional; see Event Logging
-    .onCompleted { result in
-        switch result {
-        case .successTermination(let status, let executionId):   // see status table
-            print("done:", status, executionId ?? "(no execution)")
-        case .abnormalTermination(let exception, _):
-            print("failed:", exception.code, exception.message)
-        }
-    }
-    .build()
+let sdk = WIDTHMobileSDK(accessToken: "YOUR_SDK_TOKEN")   // RiskSec sdkToken
+sdk.credentials = .init(appId: "YOUR_APP_ID", apiKey: "YOUR_API_KEY", domain: "YOUR_DOMAIN")
+sdk.applicant   = .init(customerId: "user-123", email: "user@example.com")
+sdk.dayNightMode = .night                                 // optional; omit to follow the system
+
+sdk.verificationHandler { isApproved in
+    print(isApproved ? "approved" : "finally rejected")
+}
+sdk.onStatusDidChange { sdk, _ in
+    print("status:", sdk.status, "exec:", sdk.executionId ?? "-")
+    if let fail = sdk.failReason { print("failed:", fail.code, fail.message) }
+}
+sdk.onEvent { _, event in /* INFO/WARN/ERROR lifecycle log */ }   // optional
 
 sdk.present(from: self)
 ```
@@ -167,24 +165,28 @@ SwiftUI:
 
 ```swift
 Button("Verify") { presenting = true }
-    .widthMobileSDK(isPresented: $presenting) { builder in
-        try builder
-            .withAccessToken("YOUR_SDK_TOKEN")
-            .withCredentials(appId: "YOUR_APP_ID", apiKey: "YOUR_API_KEY", domain: "YOUR_DOMAIN")
-            .withApplicant(customerId: customerId, email: email)
-            .onCompleted { result in /* WidthCompletionResult */ }
-            .build()
+    .widthMobileSDK(isPresented: $presenting) {
+        let sdk = WIDTHMobileSDK(accessToken: "YOUR_SDK_TOKEN")
+        sdk.credentials = .init(appId: "YOUR_APP_ID", apiKey: "YOUR_API_KEY", domain: "YOUR_DOMAIN")
+        sdk.applicant   = .init(customerId: customerId, email: email)
+        sdk.verificationHandler { isApproved in /* ... */ }
+        return sdk
     }
 ```
 
-`build()` throws `WidthSDKError.invalidInput` under the same conditions as
-`VerificationInput.init` (empty token, credentials, customerId, or email).
+Notes (form-similar, not mechanically identical):
+- `accessToken` carries the RiskSec `sdkToken`; the other credentials are set via
+  `sdk.credentials` / `sdk.applicant` (Sumsub bakes these into a backend token; we don't).
+- Invalid configuration (missing credentials / applicant) surfaces as
+  `sdk.status == .failed` with `sdk.failReason` — there is no `isReady` pre-check, and
+  no `tokenExpirationHandler` (we have no token-refresh loop).
 
 ## Event logging (optional)
 
-Pass an `SdkEventLogger` to receive SDK lifecycle events (INFO / WARN / ERROR)
-in your own pipeline (Crashlytics, DataDog, etc.). Known PII is redacted before
-the callback fires.
+Direct-input entry takes an `SdkEventLogger` to receive SDK lifecycle events
+(INFO / WARN / ERROR) in your own pipeline (Crashlytics, DataDog, etc.); PII is
+redacted before the callback fires. (The Sumsub-style entry exposes the same stream
+via `sdk.onEvent`.)
 
 ```swift
 final class MyLogger: SdkEventLogger {
@@ -193,9 +195,7 @@ final class MyLogger: SdkEventLogger {
     }
 }
 
-// Direct input:
 let input = try VerificationInput(credentials: ..., customer: ..., eventLogger: MyLogger())
-// Builder: .withEventLogger(MyLogger())
 ```
 
 ## Results
@@ -212,30 +212,27 @@ let input = try VerificationInput(credentials: ..., customer: ..., eventLogger: 
 | `.cancelled(executionId)` | User explicitly discarded the verification; execution destroyed, **not resumable** |
 | `.failed(code, message, executionId?)` | Internal error |
 
-### Builder `WidthCompletionResult`
+### Sumsub-style entry
 
-| Case | When |
-|---|---|
-| `.successTermination(status, executionId?)` | Flow ended normally; final state carried by `status` |
-| `.abnormalTermination(exception, executionId?)` | Technical failure; `exception.code` / `exception.message` carry detail |
-
-`status` is a `WidthStatus`: `.approved`, `.finallyRejected`, `.pending`
-(manual review), `.incomplete` (resumable), `.cancelled` (destroyed).
-`exception` is a `WidthException`: one of `.initialization`, `.network`, `.api`,
-`.permission`, `.workflow`, `.unknown` — each exposing `code` and `message`.
+- `verificationHandler { (isApproved: Bool) }` — fires on the final approve/reject decision.
+- `sdk.status` (`WidthStatus`): `.approved`, `.finallyRejected`, `.pending` (manual review),
+  `.incomplete` (mid-flow exit / waiting, resumable), `.cancelled` (destroyed), `.failed`.
+- `sdk.failReason` (`WidthException`) when `.failed`: one of `.initialization`, `.network`,
+  `.api`, `.permission`, `.workflow`, `.unknown` — each exposing `code` and `message`.
 
 ## Public API
 
 | Symbol | Purpose |
 |---|---|
-| `WidthVerification.present(from:input:completion:)` | UIKit entry point |
-| `View.widthVerification(isPresented:input:onResult:)` | SwiftUI entry point |
-| `WidthMobileSDK.Builder` + `present(from:)` | UIKit builder-style entry |
-| `View.widthMobileSDK(isPresented:build:)` | SwiftUI builder-style entry |
-| `VerificationInput` / `CredentialsConfig` / `CustomerConfig` | Inputs |
-| `VerificationResult` / `VerificationDecision` | Direct-input result |
-| `WidthCompletionResult` / `WidthStatus` / `WidthException` | Builder result types |
-| `ThemeConfig` / `ThemeMode` / `WidthDayNightMode` | Optional theme / day-night override |
+| `WidthVerification.present(from:input:completion:)` | UIKit native entry point |
+| `View.widthVerification(isPresented:input:onResult:)` | SwiftUI native entry point |
+| `WIDTHMobileSDK(accessToken:)` + `credentials`/`applicant` + `present(from:)` | UIKit Sumsub-style entry |
+| `View.widthMobileSDK(isPresented:makeSDK:)` | SwiftUI Sumsub-style entry |
+| `VerificationInput` / `CredentialsConfig` / `CustomerConfig` | Native inputs |
+| `VerificationResult` / `VerificationDecision` | Native result |
+| `WidthCredentials` / `WidthApplicant` | Sumsub-style inputs |
+| `WidthStatus` / `WidthException` / `WidthSDKEvent` / `WidthDayNightMode` | Sumsub-style status / error / event / theme |
+| `ThemeConfig` / `ThemeMode` | Optional theme override |
 | `SdkEventLogger` / `SdkLogLevel` | Optional event log callback |
 | `WidthSDKError` | Error codes |
 
