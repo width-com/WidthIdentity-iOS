@@ -1,6 +1,6 @@
 # WIDTH Identity Verification iOS SDK
 
-Version: `1.0.3`
+Version: `1.0.4`
 
 A drop-in SDK for the WIDTH identity verification flow (KYC/KYB). You import one
 module and call one entry point; the SDK presents the full capture / liveness /
@@ -23,7 +23,7 @@ In Xcode: *File → Add Package Dependencies…* and enter
 
 ```swift
 dependencies: [
-    .package(url: "https://github.com/width-com/WidthIdentity-iOS.git", from: "1.0.3"),
+    .package(url: "https://github.com/width-com/WidthIdentity-iOS.git", from: "1.0.4"),
 ],
 targets: [
     .target(name: "MyApp", dependencies: [
@@ -42,7 +42,7 @@ source 'https://github.com/width-com/Specs.git'
 source 'https://cdn.cocoapods.org/'   # default trunk, for any public pods
 
 target 'YourApp' do
-  pod 'WidthIdentity', '~> 1.0.3'
+  pod 'WidthIdentity', '~> 1.0.4'
 end
 ```
 
