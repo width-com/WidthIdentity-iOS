@@ -55,6 +55,10 @@ Then `pod install`.
 <key>NSCameraUsageDescription</key>
 <string>Used to capture identity documents and complete the liveness check.</string>
 
+<!-- Required: document verification records background audio (anti-fraud) -->
+<key>NSMicrophoneUsageDescription</key>
+<string>Used to record background audio during document verification to help prevent fraud.</string>
+
 <!-- Optional: only if you let users pick a document image from the photo
      library. The SDK uses the system PhotosPicker, which does not strictly
      require this key. -->
@@ -62,8 +66,10 @@ Then `pod install`.
 <string>Used to select identity document images.</string>
 ```
 
-Camera is the only mandatory key. The SDK does **not** use the microphone
-(liveness audio is playback-only), and there is no SDK environment Info.plist key.
+`NSCameraUsageDescription` and `NSMicrophoneUsageDescription` are both
+mandatory — the document-scan flow records background audio as an anti-fraud
+measure, so the app **crashes at runtime without the microphone key**. There
+is no SDK environment Info.plist key.
 
 ## Present the verification flow
 
