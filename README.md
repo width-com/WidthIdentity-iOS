@@ -1,6 +1,6 @@
 # WIDTH Identity Verification iOS SDK
 
-Version: `1.0.4`
+Version: `1.0.5`
 
 A drop-in SDK for the WIDTH identity verification flow (KYC/KYB). You import one
 module and call one entry point; the SDK presents the full capture / liveness /
@@ -23,7 +23,7 @@ In Xcode: *File → Add Package Dependencies…* and enter
 
 ```swift
 dependencies: [
-    .package(url: "https://github.com/width-com/WidthIdentity-iOS.git", from: "1.0.4"),
+    .package(url: "https://github.com/width-com/WidthIdentity-iOS.git", from: "1.0.5"),
 ],
 targets: [
     .target(name: "MyApp", dependencies: [
@@ -42,7 +42,7 @@ source 'https://github.com/width-com/Specs.git'
 source 'https://cdn.cocoapods.org/'   # default trunk, for any public pods
 
 target 'YourApp' do
-  pod 'WidthIdentity', '~> 1.0.4'
+  pod 'WidthIdentity', '~> 1.0.5'
 end
 ```
 
@@ -92,7 +92,7 @@ final class ViewController: UIViewController {
             )
         )
 
-        WidthVerification.present(from: self, input: input) { result in
+        WIDTHVerification.present(from: self, input: input) { result in
             switch result {
             case .completed(let id, let decision):  // .approved / .rejected / .review
                 print("done:", id, decision)
@@ -215,26 +215,26 @@ let input = try VerificationInput(credentials: ..., customer: ..., eventLogger: 
 ### Sumsub-style entry
 
 - `verificationHandler { (isApproved: Bool) }` — fires on the final approve/reject decision.
-- `sdk.status` (`WidthStatus`): `.approved`, `.finallyRejected`, `.pending` (manual review),
+- `sdk.status` (`WIDTHStatus`): `.approved`, `.finallyRejected`, `.pending` (manual review),
   `.incomplete` (mid-flow exit / waiting, resumable), `.cancelled` (destroyed), `.failed`.
-- `sdk.failReason` (`WidthException`) when `.failed`: one of `.initialization`, `.network`,
+- `sdk.failReason` (`WIDTHException`) when `.failed`: one of `.initialization`, `.network`,
   `.api`, `.permission`, `.workflow`, `.unknown` — each exposing `code` and `message`.
 
 ## Public API
 
 | Symbol | Purpose |
 |---|---|
-| `WidthVerification.present(from:input:completion:)` | UIKit native entry point |
+| `WIDTHVerification.present(from:input:completion:)` | UIKit native entry point |
 | `View.widthVerification(isPresented:input:onResult:)` | SwiftUI native entry point |
 | `WIDTHMobileSDK(accessToken:)` + `credentials`/`applicant` + `present(from:)` | UIKit Sumsub-style entry |
 | `View.widthMobileSDK(isPresented:makeSDK:)` | SwiftUI Sumsub-style entry |
 | `VerificationInput` / `CredentialsConfig` / `CustomerConfig` | Native inputs |
 | `VerificationResult` / `VerificationDecision` | Native result |
-| `WidthCredentials` / `WidthApplicant` | Sumsub-style inputs |
-| `WidthStatus` / `WidthException` / `WidthSDKEvent` / `WidthDayNightMode` | Sumsub-style status / error / event / theme |
+| `WIDTHCredentials` / `WIDTHApplicant` | Sumsub-style inputs |
+| `WIDTHStatus` / `WIDTHException` / `WIDTHSDKEvent` / `WIDTHDayNightMode` | Sumsub-style status / error / event / theme |
 | `ThemeConfig` / `ThemeMode` | Optional theme override |
 | `SdkEventLogger` / `SdkLogLevel` | Optional event log callback |
-| `WidthSDKError` | Error codes |
+| `WIDTHSDKError` | Error codes |
 
 ## Upgrading
 
