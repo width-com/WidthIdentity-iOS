@@ -1,6 +1,6 @@
 # WIDTH Identity Verification iOS SDK
 
-Version: `1.0.5`
+Version: `1.0.10`
 
 A drop-in SDK for the WIDTH identity verification flow (KYC/KYB). You import one
 module and call one entry point; the SDK presents the full capture / liveness /
@@ -23,7 +23,7 @@ In Xcode: *File → Add Package Dependencies…* and enter
 
 ```swift
 dependencies: [
-    .package(url: "https://github.com/width-com/WidthIdentity-iOS.git", from: "1.0.5"),
+    .package(url: "https://github.com/width-com/WidthIdentity-iOS.git", from: "1.0.10"),
 ],
 targets: [
     .target(name: "MyApp", dependencies: [
@@ -42,11 +42,12 @@ source 'https://github.com/width-com/Specs.git'
 source 'https://cdn.cocoapods.org/'   # default trunk, for any public pods
 
 target 'YourApp' do
-  pod 'WidthIdentity', '~> 1.0.5'
+  pod 'WidthIdentity', '~> 1.0.10'
 end
 ```
 
 Then `pod install`.
+
 
 ## Info.plist permissions
 
@@ -64,12 +65,24 @@ Then `pod install`.
      require this key. -->
 <key>NSPhotoLibraryUsageDescription</key>
 <string>Used to select identity document images.</string>
+
+<!-- Required by App Store ingestion, never requested at runtime (see below) -->
+<key>NSSpeechRecognitionUsageDescription</key>
+<string>This app does not request speech recognition.</string>
 ```
 
 `NSCameraUsageDescription` and `NSMicrophoneUsageDescription` are both
 mandatory — the document-scan flow records background audio as an anti-fraud
 measure, so the app **crashes at runtime without the microphone key**. There
 is no SDK environment Info.plist key.
+
+`NSSpeechRecognitionUsageDescription` is mandatory for a different reason: the
+SDK never asks for speech recognition, but `AwsLiveness.xcframework`
+statically absorbs Amplify's Predictions plugin, which references
+`SFSpeechRecognizer`. App Store **ingestion** rejects the upload without the
+key (error 90683) — after the whole binary has transferred, and regardless of
+the API never being called. Say plainly in the string that the app does not use
+it; nothing will ever display it, because the permission is never requested.
 
 ## Present the verification flow
 
@@ -86,8 +99,6 @@ final class ViewController: UIViewController {
     func startVerification() throws {
         let input = try VerificationInput(
             credentials: CredentialsConfig(
-                appId:    "YOUR_APP_ID",
-                apiKey:   "YOUR_API_KEY",
                 domain:   "YOUR_DOMAIN",
                 sdkToken: "YOUR_SDK_TOKEN"
             ),
@@ -129,7 +140,6 @@ struct ContentView: View {
                 // Lazy closure — built only when the cover is about to present.
                 try VerificationInput(
                     credentials: CredentialsConfig(
-                        appId: "YOUR_APP_ID", apiKey: "YOUR_API_KEY",
                         domain: "YOUR_DOMAIN", sdkToken: "YOUR_SDK_TOKEN"
                     ),
                     customer: CustomerConfig(customerId: customerId, email: email)
@@ -142,18 +152,19 @@ struct ContentView: View {
 }
 ```
 
-### Sumsub-style entry (alternative)
+### Handler-style entry (alternative)
 
-If your team is migrating from Sumsub, `WIDTHMobileSDK` offers the same call shape
-as Sumsub's native iOS SDK — construct, set properties / handlers, then `present`:
+`WIDTHMobileSDK` is an alternative, object-based entry — construct it, set
+properties / handler closures, then `present`:
 
 ```swift
 import WidthIdentity
 
 let sdk = WIDTHMobileSDK(accessToken: "YOUR_SDK_TOKEN")   // RiskSec sdkToken
-sdk.credentials = .init(appId: "YOUR_APP_ID", apiKey: "YOUR_API_KEY", domain: "YOUR_DOMAIN")
+sdk.credentials = .init(domain: "YOUR_DOMAIN")   // appId/apiKey decoded from accessToken
 sdk.applicant   = .init(customerId: "user-123", email: "user@example.com")
 sdk.dayNightMode = .night                                 // optional; omit to follow the system
+sdk.language     = .zh                                     // optional; .en (default) / .zh
 
 sdk.verificationHandler { isApproved in
     print(isApproved ? "approved" : "finally rejected")
@@ -173,25 +184,24 @@ SwiftUI:
 Button("Verify") { presenting = true }
     .widthMobileSDK(isPresented: $presenting) {
         let sdk = WIDTHMobileSDK(accessToken: "YOUR_SDK_TOKEN")
-        sdk.credentials = .init(appId: "YOUR_APP_ID", apiKey: "YOUR_API_KEY", domain: "YOUR_DOMAIN")
+        sdk.credentials = .init(domain: "YOUR_DOMAIN")   // appId/apiKey decoded from accessToken
         sdk.applicant   = .init(customerId: customerId, email: email)
         sdk.verificationHandler { isApproved in /* ... */ }
         return sdk
     }
 ```
 
-Notes (form-similar, not mechanically identical):
-- `accessToken` carries the RiskSec `sdkToken`; the other credentials are set via
-  `sdk.credentials` / `sdk.applicant` (Sumsub bakes these into a backend token; we don't).
+Notes:
+- `accessToken` carries the `sdkToken`; the other credentials are set on the client
+  via `sdk.credentials` / `sdk.applicant`.
 - Invalid configuration (missing credentials / applicant) surfaces as
-  `sdk.status == .failed` with `sdk.failReason` — there is no `isReady` pre-check, and
-  no `tokenExpirationHandler` (we have no token-refresh loop).
+  `sdk.status == .failed` with `sdk.failReason`.
 
 ## Event logging (optional)
 
 Direct-input entry takes an `SdkEventLogger` to receive SDK lifecycle events
 (INFO / WARN / ERROR) in your own pipeline (Crashlytics, DataDog, etc.); PII is
-redacted before the callback fires. (The Sumsub-style entry exposes the same stream
+redacted before the callback fires. (The handler-style entry exposes the same stream
 via `sdk.onEvent`.)
 
 ```swift
@@ -218,7 +228,7 @@ let input = try VerificationInput(credentials: ..., customer: ..., eventLogger: 
 | `.cancelled(executionId)` | User explicitly discarded the verification; execution destroyed, **not resumable** |
 | `.failed(code, message, executionId?)` | Internal error |
 
-### Sumsub-style entry
+### Handler-style entry
 
 - `verificationHandler { (isApproved: Bool) }` — fires on the final approve/reject decision.
 - `sdk.status` (`WIDTHStatus`): `.approved`, `.finallyRejected`, `.pending` (manual review),
@@ -232,19 +242,21 @@ let input = try VerificationInput(credentials: ..., customer: ..., eventLogger: 
 |---|---|
 | `WIDTHVerification.present(from:input:completion:)` | UIKit native entry point |
 | `View.widthVerification(isPresented:input:onResult:)` | SwiftUI native entry point |
-| `WIDTHMobileSDK(accessToken:)` + `credentials`/`applicant` + `present(from:)` | UIKit Sumsub-style entry |
-| `View.widthMobileSDK(isPresented:makeSDK:)` | SwiftUI Sumsub-style entry |
-| `VerificationInput` / `CredentialsConfig` / `CustomerConfig` | Native inputs |
-| `VerificationResult` / `VerificationDecision` | Native result |
-| `WIDTHCredentials` / `WIDTHApplicant` | Sumsub-style inputs |
-| `WIDTHStatus` / `WIDTHException` / `WIDTHSDKEvent` / `WIDTHDayNightMode` | Sumsub-style status / error / event / theme |
+| `WIDTHMobileSDK(accessToken:)` + `credentials`/`applicant` + `present(from:)` | UIKit handler-style entry |
+| `View.widthMobileSDK(isPresented:makeSDK:)` | SwiftUI handler-style entry |
+| `VerificationInput` / `CredentialsConfig` / `CustomerConfig` | Direct-entry inputs |
+| `VerificationResult` / `VerificationDecision` | Direct-entry result |
+| `WIDTHCredentials` / `WIDTHApplicant` | Handler-style inputs |
+| `WIDTHStatus` / `WIDTHException` / `WIDTHSDKEvent` / `WIDTHDayNightMode` | Handler-style status / error / event / theme |
 | `ThemeConfig` / `ThemeMode` | Optional theme override |
+| `UILanguage` | Optional UI language (`.en` default / `.zh`) |
 | `SdkEventLogger` / `SdkLogLevel` | Optional event log callback |
 | `WIDTHSDKError` | Error codes |
 
 ## Upgrading
 
 Bump the version constraint (SPM `from:` / Podfile) and resolve.
+
 
 ## Notes
 

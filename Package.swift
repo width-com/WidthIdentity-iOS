@@ -1,12 +1,12 @@
 // swift-tools-version:5.9
 //
-// WIDTH Identity Verification iOS SDK (KYC/KYB) — 1.0.5
+// WIDTH Identity Verification iOS SDK (KYC/KYB) — 1.0.10
 // https://www.width.com/
 // © 2014 - 2026 WIDTH Pte. Ltd. — Proprietary. Contact: long@width.com
 //
 // Usage:
 //   dependencies: [
-//       .package(url: "https://github.com/width-com/WidthIdentity-iOS.git", from: "1.0.5")
+//       .package(url: "https://github.com/width-com/WidthIdentity-iOS.git", from: "1.0.10")
 //   ]
 //   targets: [
 //       .target(name: "YourApp", dependencies: [
@@ -18,7 +18,12 @@
 //
 // Required Info.plist keys:
 //   NSCameraUsageDescription
+//   NSMicrophoneUsageDescription   (document verification records anti-fraud background audio;
+//                                    the app crashes at runtime without this key)
 //   NSPhotoLibraryUsageDescription
+//   NSSpeechRecognitionUsageDescription
+//                                   (never requested at runtime; App Store ingestion rejects the
+//                                    upload with 90683 without it; see the migration notes)
 import PackageDescription
 
 let package = Package(
@@ -29,16 +34,21 @@ let package = Package(
         // here into the app (the dynamic OCR frameworks must ship with the app).
         .library(name: "WidthIdentity", targets: [
             "WidthIdentity", "SecCamera", "onnxruntime",
-            "Veriff", "DocumentReader", "DocumentReaderCore", "RegulaCommon",
+            "Veriff",
+            "DocumentReader",
+            "DocumentReaderCore",
+            "RegulaCommon",
+            "AwsLiveness",
         ])
     ],
     targets: [
-        .binaryTarget(name: "WidthIdentity", url: "https://maven.width.com/repository/sdk-releases/com/width/identity/ios/WidthIdentity/1.0.5/WidthIdentity-1.0.5.zip",  checksum: "1de0e1aafb81f126d497d64686de736afded4ab8bf02e212427a16a2842c5b06"),
-        .binaryTarget(name: "SecCamera",     url: "https://maven.width.com/repository/sdk-releases/com/width/identity/ios/SecCamera/1.0.5/SecCamera-1.0.5.zip", checksum: "2f11d2decd0c939e6ac9d173b0fe14f09fba8adc9d519a7d3c8c7332890eeb97"),
-        .binaryTarget(name: "onnxruntime",   url: "https://maven.width.com/repository/sdk-releases/com/width/identity/ios/onnxruntime/1.0.5/onnxruntime-1.0.5.zip",    checksum: "5eb5f4ebb613edd7435cd7e8c06c97110f75327fc27315a293d8318f7e35b292"),
-        .binaryTarget(name: "Veriff", url: "https://maven.width.com/repository/sdk-releases/com/width/identity/ios/Veriff/1.0.5/Veriff-1.0.5.zip", checksum: "cdf6383fbd3d9ea6e8a0cdaf83fe202ca52cfa2b0cc6c0d6383ae25bb5d36bbb"),
-        .binaryTarget(name: "DocumentReader", url: "https://maven.width.com/repository/sdk-releases/com/width/identity/ios/DocumentReader/1.0.5/DocumentReader-1.0.5.zip", checksum: "36382ef6c82aa75694f550f12bb4f719ba27d6ce792aa110a39d6066c0acce98"),
-        .binaryTarget(name: "DocumentReaderCore", url: "https://maven.width.com/repository/sdk-releases/com/width/identity/ios/DocumentReaderCore/1.0.5/DocumentReaderCore-1.0.5.zip", checksum: "83769be72ff9559daae2cb0e0a503efc8bbdb790776a515ead4f497b8ee61e40"),
-        .binaryTarget(name: "RegulaCommon", url: "https://maven.width.com/repository/sdk-releases/com/width/identity/ios/RegulaCommon/1.0.5/RegulaCommon-1.0.5.zip", checksum: "3c24e57d1e61c27aaaef0d7956de1c8e81431ad44e0ec195c38569fc585b55b3"),
+        .binaryTarget(name: "WidthIdentity", url: "https://maven.width.com/repository/sdk-releases/com/width/identity/ios/WidthIdentity/1.0.10/WidthIdentity-1.0.10.zip",  checksum: "fc571ceab88824a8bec103b034b4125f570383b20ed4a02d8d76246ae1f99fcc"),
+        .binaryTarget(name: "SecCamera",     url: "https://maven.width.com/repository/sdk-releases/com/width/identity/ios/SecCamera/1.0.10/SecCamera-1.0.10.zip", checksum: "a578d29266f22ceb954d206aeeaa4cda7b771ca321b9b503c4fb793d2f2900ef"),
+        .binaryTarget(name: "onnxruntime",   url: "https://maven.width.com/repository/sdk-releases/com/width/identity/ios/onnxruntime/1.0.10/onnxruntime-1.0.10.zip",    checksum: "4ba0d8d7fe4a7503574a2dd2f6032f9781df1d03798c2eb4c0b489df0101dd18"),
+        .binaryTarget(name: "Veriff", url: "https://maven.width.com/repository/sdk-releases/com/width/identity/ios/Veriff/1.0.10/Veriff-1.0.10.zip", checksum: "457591a2af0226c399d627fef1cafe769caffc012c473d2305b1aada73225f09"),
+        .binaryTarget(name: "DocumentReader", url: "https://maven.width.com/repository/sdk-releases/com/width/identity/ios/DocumentReader/1.0.10/DocumentReader-1.0.10.zip", checksum: "392d2ee257c4743763a99c8fd1cf0bb27da25fbda92fbe75fc6ec0f067ed47ee"),
+        .binaryTarget(name: "DocumentReaderCore", url: "https://maven.width.com/repository/sdk-releases/com/width/identity/ios/DocumentReaderCore/1.0.10/DocumentReaderCore-1.0.10.zip", checksum: "46b39a71961e52486e1850cc766ecf42388a74acf2d410c42f1154eb7ca3b2af"),
+        .binaryTarget(name: "RegulaCommon", url: "https://maven.width.com/repository/sdk-releases/com/width/identity/ios/RegulaCommon/1.0.10/RegulaCommon-1.0.10.zip", checksum: "81baea688ece4f7042b70561dd4345b8844a40fa5a4dc6690e73e6650d76bc54"),
+        .binaryTarget(name: "AwsLiveness", url: "https://maven.width.com/repository/sdk-releases/com/width/identity/ios/AwsLiveness/1.0.10/AwsLiveness-1.0.10.zip", checksum: "080e494021aae9a1db9a350f6fcd00640aed030a5d607a711f138150c677c8f6"),
     ]
 )
