@@ -1,29 +1,28 @@
 # WIDTH Identity Verification iOS SDK
 
-Version: `1.0.11`
+Version: `1.0.16`
 
-A drop-in SDK for the WIDTH identity verification flow (KYC/KYB). You import one
-module and call one entry point; the SDK presents the full capture / liveness /
-review UI and returns a single result.
+A drop-in SDK for WIDTH identity verification (KYC / KYB). Add one package and
+call one entry point; the SDK presents the whole flow full-screen and returns one
+result.
 
 ## Requirements
 
-- Xcode 16 or later
-- iOS 16.0+ deployment target
+- iOS 16.0+ deployment target (iOS only — no macOS / Mac Catalyst)
+- Xcode 16+, Swift 5.9+
 - Swift Package Manager or CocoaPods
+- No other dependencies or linker flags to add — everything ships in the package
 
 ## Installation
 
-Use Swift Package Manager or CocoaPods.
+### Swift Package Manager
 
-### Option A — Swift Package Manager
-
-In Xcode: *File → Add Package Dependencies…* and enter
+In Xcode, *File → Add Package Dependencies…* and enter
 `https://github.com/width-com/WidthIdentity-iOS.git`, or in your `Package.swift`:
 
 ```swift
 dependencies: [
-    .package(url: "https://github.com/width-com/WidthIdentity-iOS.git", from: "1.0.11"),
+    .package(url: "https://github.com/width-com/WidthIdentity-iOS.git", from: "1.0.16"),
 ],
 targets: [
     .target(name: "MyApp", dependencies: [
@@ -32,64 +31,46 @@ targets: [
 ]
 ```
 
-### Option B — CocoaPods
+### CocoaPods
 
-`WidthIdentity` is published to WIDTH's private Specs repo, so declare that
-source in your `Podfile`:
+`WidthIdentity` is published to WIDTH's Specs repo, so add it as a source in your
+`Podfile`:
 
 ```ruby
 source 'https://github.com/width-com/Specs.git'
-source 'https://cdn.cocoapods.org/'   # default trunk, for any public pods
+source 'https://cdn.cocoapods.org/'
 
 target 'YourApp' do
-  pod 'WidthIdentity', '~> 1.0.11'
+  pod 'WidthIdentity', '~> 1.0.16'
 end
 ```
 
-Then `pod install`.
+Then run `pod install`.
 
 
-## Info.plist permissions
+## Permissions
+
+Add to your app's `Info.plist`:
 
 ```xml
-<!-- Required: document capture and liveness -->
 <key>NSCameraUsageDescription</key>
 <string>Used to capture identity documents and complete the liveness check.</string>
 
-<!-- Required: document verification records background audio (anti-fraud) -->
 <key>NSMicrophoneUsageDescription</key>
 <string>Used to record background audio during document verification to help prevent fraud.</string>
 
-<!-- Optional: only if you let users pick a document image from the photo
-     library. The SDK uses the system PhotosPicker, which does not strictly
-     require this key. -->
-<key>NSPhotoLibraryUsageDescription</key>
-<string>Used to select identity document images.</string>
-
-<!-- Required by App Store ingestion, never requested at runtime (see below) -->
 <key>NSSpeechRecognitionUsageDescription</key>
 <string>This app does not request speech recognition.</string>
 ```
 
-`NSCameraUsageDescription` and `NSMicrophoneUsageDescription` are both
-mandatory — the document-scan flow records background audio as an anti-fraud
-measure, so the app **crashes at runtime without the microphone key**. There
-is no SDK environment Info.plist key.
+- Camera and microphone are required: without them the app crashes when the
+  document scan opens. The SDK asks for them itself when needed.
+- Speech recognition is never requested, but the App Store rejects the upload
+  without the key (ITMS-90683).
+- No photo library key is needed — images are picked with the system photo picker.
+- No App Transport Security exceptions are needed.
 
-`NSSpeechRecognitionUsageDescription` is mandatory for a different reason: the
-SDK never asks for speech recognition, but `AwsLiveness.xcframework`
-statically absorbs Amplify's Predictions plugin, which references
-`SFSpeechRecognizer`. App Store **ingestion** rejects the upload without the
-key (error 90683) — after the whole binary has transferred, and regardless of
-the API never being called. Say plainly in the string that the app does not use
-it; nothing will ever display it, because the permission is never requested.
-
-## Present the verification flow
-
-`import WidthIdentity` exposes two equivalent entry styles — use whichever you
-prefer. Both drive the identical verification UI.
-
-### Direct input (UIKit)
+## Launch
 
 ```swift
 import UIKit
@@ -98,111 +79,137 @@ import WidthIdentity
 final class ViewController: UIViewController {
     func startVerification() throws {
         let input = try VerificationInput(
-            credentials: CredentialsConfig(
-                domain:   "YOUR_DOMAIN",
-                sdkToken: "YOUR_SDK_TOKEN"
-            ),
-            customer: CustomerConfig(
-                // Both customerId and email are required and must be non-empty.
-                customerId: "user-123",
-                email:      "user@example.com"
-            )
+            credentials: CredentialsConfig(domain: "YOUR_DOMAIN", sdkToken: "YOUR_SDK_TOKEN"),
+            customer: CustomerConfig(customerId: "user-123", email: "user@example.com")
         )
 
         WIDTHVerification.present(from: self, input: input) { result in
             switch result {
-            case .completed(let id, let decision):  // .approved / .rejected / .review
-                print("done:", id, decision)
-            case .waiting(let id):                  print("waiting:", id)
-            case .dismissed(let id):                print("dismissed:", id ?? "(no execution)")
-            case .cancelled(let id):                print("cancelled:", id)
-            case .failed(let code, let message, _): print("failed:", code, message)
+            case .completed(let executionId, let decision):        // .approved / .rejected / .review
+                print("completed:", executionId, decision)
+            case .dismissed(let executionId):                      // closed; the next launch resumes it
+                print("dismissed:", executionId ?? "-")
+            case .cancelled(let executionId):                      // discarded by the user
+                print("cancelled:", executionId)
+            case .failed(let code, let message, let executionId):
+                print("failed:", code, message, executionId ?? "-")
+            case .waiting(let executionId):                        // not delivered at present
+                print("waiting:", executionId)
             }
         }
     }
 }
 ```
 
-### Direct input (SwiftUI)
-
-```swift
-import SwiftUI
-import WidthIdentity
-
-struct ContentView: View {
-    @State private var presenting = false
-    @State private var customerId = ""
-    @State private var email = ""
-
-    var body: some View {
-        Button("Verify") { presenting = true }
-            .widthVerification(isPresented: $presenting, input: {
-                // Lazy closure — built only when the cover is about to present.
-                try VerificationInput(
-                    credentials: CredentialsConfig(
-                        domain: "YOUR_DOMAIN", sdkToken: "YOUR_SDK_TOKEN"
-                    ),
-                    customer: CustomerConfig(customerId: customerId, email: email)
-                )
-            }) { result in
-                // If the input closure throws, you'll receive
-                // .failed(code: "W-INIT-410", ...) here.
-            }
-    }
-}
-```
-
-### Handler-style entry (alternative)
-
-`WIDTHMobileSDK` is an alternative, object-based entry — construct it, set
-properties / handler closures, then `present`:
-
-```swift
-import WidthIdentity
-
-let sdk = WIDTHMobileSDK(accessToken: "YOUR_SDK_TOKEN")   // RiskSec sdkToken
-sdk.credentials = .init(domain: "YOUR_DOMAIN")   // appId/apiKey decoded from accessToken
-sdk.applicant   = .init(customerId: "user-123", email: "user@example.com")
-sdk.dayNightMode = .night                                 // optional; omit to follow the system
-sdk.language     = .zh                                     // optional; .en (default) / .zh
-
-sdk.verificationHandler { isApproved in
-    print(isApproved ? "approved" : "finally rejected")
-}
-sdk.onStatusDidChange { sdk, _ in
-    print("status:", sdk.status, "exec:", sdk.executionId ?? "-")
-    if let fail = sdk.failReason { print("failed:", fail.code, fail.message) }
-}
-sdk.onEvent { _, event in /* INFO/WARN/ERROR lifecycle log */ }   // optional
-
-sdk.present(from: self)
-```
-
-SwiftUI:
+In SwiftUI, use the modifier — the `input` closure runs when the flow opens:
 
 ```swift
 Button("Verify") { presenting = true }
-    .widthMobileSDK(isPresented: $presenting) {
-        let sdk = WIDTHMobileSDK(accessToken: "YOUR_SDK_TOKEN")
-        sdk.credentials = .init(domain: "YOUR_DOMAIN")   // appId/apiKey decoded from accessToken
-        sdk.applicant   = .init(customerId: customerId, email: email)
-        sdk.verificationHandler { isApproved in /* ... */ }
-        return sdk
+    .widthVerification(isPresented: $presenting, input: {
+        try VerificationInput(
+            credentials: CredentialsConfig(domain: "YOUR_DOMAIN", sdkToken: "YOUR_SDK_TOKEN"),
+            customer: CustomerConfig(customerId: customerId, email: email)
+        )
+    }) { result in
+        // same VerificationResult as above
     }
 ```
 
-Notes:
-- `accessToken` carries the `sdkToken`; the other credentials are set on the client
-  via `sdk.credentials` / `sdk.applicant`.
-- Invalid configuration (missing credentials / applicant) surfaces as
-  `sdk.status == .failed` with `sdk.failReason`.
+- `customerId` (your user's ID, up to 128 characters) and `email` (up to 254) are
+  both required. The next launch for the same customer resumes their unfinished
+  verification.
+- Invalid input throws `WIDTHSDKError.invalidInput` when `VerificationInput` is
+  built; from the SwiftUI `input` closure it arrives as `.failed(code: "W-INIT-101", …)`.
+
+### Optional parameters
+
+| Parameter | Default | Use |
+|---|---|---|
+| `eventType` | the user picks | `"KYC_EVENT"` / `"KYB_EVENT"` start that flow directly; `"CUSTOM_EVENT"` needs `workflowId` |
+| `workflowId` | — | Start one specific published workflow (below) |
+| `language` | `.en` | `.en` / `.zh`; the device language is not followed |
+| `theme` | `ThemeConfig(themeMode: .system)` | `.system` / `.light` / `.dark` |
+| `customFields` | — | Values for the **Custom Fields** of the workflow's Flow Event node (below) |
+| `eventFields` | — | Values for the **Fields** declared on the event (below) |
+| `shareToken` | — | A Reusable KYC share token received from a partner (below) |
+| `eventLogger` | — | Receives SDK events ([Event logging](#event-logging-optional)) |
+
+**`customFields` / `eventFields`**
+
+```swift
+customFields: ["amount": "50000", "currency": "USDT"],
+eventFields: ["riskLevel": "HIGH"],
+```
+
+- Values: strings, numbers, booleans, `nil`, arrays and dictionaries — at most
+  16,384 characters as JSON. Send money and other exact decimals as strings. For
+  a value in a variable, write `.string(x)`, `.int(x)`, `.bool(x)`, `.double(x)`
+  or `.decimal(x)`.
+- `customFields` keys: letters, digits and `_`, not starting with a digit. Keys
+  not declared on the Flow Event node are ignored.
+- `eventFields` keys: the field names declared on the event (`applicant.type` is a
+  nested dictionary). A missing required field or a value of the wrong type makes
+  the launch fail. Don't use `requestNo`, `schedulerTaskId`, `sourceWorkflowInstanceId`,
+  `globalContext`, `headers`, `tenantId`, `domainId`, `source`, `customerType` or
+  `userId`.
+- Both are sent only when a new verification starts; a resumed one keeps its
+  original values. They come from the device, so values your risk rules must trust
+  should come from your server.
+
+**`workflowId`** — for an event with several published workflows, e.g. a custom
+event with basic and advanced levels. Get the id with `workflow.custom.list` from
+your server, and pass `eventType` with it (`"CUSTOM_EVENT"` for a custom event).
+The event is available on iOS only while the workflow created most recently under
+it is published with iOS ticked; otherwise the launch fails with `W-INIT-413`.
+
+**`shareToken`** — if a partner shared a customer's verified profile with you,
+pass the token you received (up to 256 characters). When the workflow has a
+Reusable Identity / Reusable Width ID step, the SDK asks the customer whether to
+reuse it.
+
+### Handler-style entry (alternative)
+
+```swift
+let sdk = WIDTHMobileSDK(accessToken: "YOUR_SDK_TOKEN")
+sdk.credentials = .init(domain: "YOUR_DOMAIN")
+sdk.applicant   = .init(customerId: "user-123", email: "user@example.com")
+sdk.verificationHandler { isApproved in /* final decision */ }
+sdk.onStatusDidChange { sdk, status in
+    if let fail = sdk.failReason { print("failed:", fail.code, fail.message) }
+}
+sdk.present(from: self)
+```
+
+In SwiftUI, build and return the `sdk` inside `.widthMobileSDK(isPresented: $presenting) { … }`.
+
+Same flow and options: `eventType`, `workflowId`, `language`, `dayNightMode`,
+`customFields`, `eventFields`, `shareToken`, plus `onEvent` / `onDidDismiss`.
+`sdk.status` is `.approved`, `.finallyRejected`, `.pending` (manual review),
+`.incomplete` (closed, resumable), `.cancelled` (discarded) or `.failed`
+(`sdk.failReason` has `code` / `message`; invalid input also ends here).
+
+## Results
+
+| Result | Meaning |
+|---|---|
+| `.completed(executionId, decision)` | The workflow reached a decision: `.approved`, `.rejected` or `.review` (manual review) |
+| `.dismissed(executionId?)` | The user closed the SDK and kept their progress; the next launch for the same customer resumes it. `executionId` is `nil` if nothing had started |
+| `.cancelled(executionId)` | The user discarded the verification; it can't be resumed |
+| `.failed(code, message, executionId?)` | The verification could not finish |
+| `.waiting(executionId)` | Reserved; not delivered at present |
+
+`.failed` codes to know:
+
+- `W-WF-104` / `W-WF-105` / `W-WF-106` — the server ended the verification (a step
+  failed, it timed out, or it was cancelled elsewhere). Look up the `executionId`
+  on the platform; the next launch starts a new verification. Not a rejection of
+  the user.
+- `W-WF-201` — the workflow reached a step this SDK version can't show; `message`
+  names it. The verification stays open, so the next launch shows the same error
+  until the workflow is changed or the SDK upgraded; cancel verifications already
+  stuck there on the server side. Pop-up Message steps need SDK 1.0.16 or later.
 
 ## Event logging (optional)
-
-Direct-input entry takes an `SdkEventLogger` to receive SDK lifecycle events
-(INFO / WARN / ERROR) in your own pipeline (Crashlytics, DataDog, etc.); PII is
-redacted before the callback fires. (The handler-style entry exposes the same stream
-via `sdk.onEvent`.)
 
 ```swift
 final class MyLogger: SdkEventLogger {
@@ -214,53 +221,25 @@ final class MyLogger: SdkEventLogger {
 let input = try VerificationInput(credentials: ..., customer: ..., eventLogger: MyLogger())
 ```
 
-## Results
-
-### Direct-input `VerificationResult`
-
-| Case | When |
-|---|---|
-| `.completed(executionId, .approved)` | Server approved |
-| `.completed(executionId, .rejected)` | Server rejected |
-| `.completed(executionId, .review)` | Submission is under manual review out-of-band |
-| `.waiting(executionId)` | Await server notification for the final decision |
-| `.dismissed(executionId?)` | User exited intending to return later (resumable); `executionId` is `nil` if the workflow had not started |
-| `.cancelled(executionId)` | User explicitly discarded the verification; execution destroyed, **not resumable** |
-| `.failed(code, message, executionId?)` | Internal error |
-
-### Handler-style entry
-
-- `verificationHandler { (isApproved: Bool) }` — fires on the final approve/reject decision.
-- `sdk.status` (`WIDTHStatus`): `.approved`, `.finallyRejected`, `.pending` (manual review),
-  `.incomplete` (mid-flow exit / waiting, resumable), `.cancelled` (destroyed), `.failed`.
-- `sdk.failReason` (`WIDTHException`) when `.failed`: one of `.initialization`, `.network`,
-  `.api`, `.permission`, `.workflow`, `.unknown` — each exposing `code` and `message`.
+Known personal data is removed before the callback. The handler-style entry gets
+the same events through `sdk.onEvent`.
 
 ## Public API
 
+Everything public is in the `WidthIdentity` module.
+
 | Symbol | Purpose |
 |---|---|
-| `WIDTHVerification.present(from:input:completion:)` | UIKit native entry point |
-| `View.widthVerification(isPresented:input:onResult:)` | SwiftUI native entry point |
-| `WIDTHMobileSDK(accessToken:)` + `credentials`/`applicant` + `present(from:)` | UIKit handler-style entry |
-| `View.widthMobileSDK(isPresented:makeSDK:)` | SwiftUI handler-style entry |
-| `VerificationInput` / `CredentialsConfig` / `CustomerConfig` | Direct-entry inputs |
-| `VerificationResult` / `VerificationDecision` | Direct-entry result |
-| `WIDTHCredentials` / `WIDTHApplicant` | Handler-style inputs |
-| `WIDTHStatus` / `WIDTHException` / `WIDTHSDKEvent` / `WIDTHDayNightMode` | Handler-style status / error / event / theme |
-| `ThemeConfig` / `ThemeMode` | Optional theme override |
-| `UILanguage` | Optional UI language (`.en` default / `.zh`) |
-| `SdkEventLogger` / `SdkLogLevel` | Optional event log callback |
-| `WIDTHSDKError` | Error codes |
+| `WIDTHVerification`, `View.widthVerification`, `VerificationInput`, `CredentialsConfig`, `CustomerConfig`, `CustomFieldValue`, `ThemeConfig`, `UILanguage` | Launch |
+| `VerificationResult`, `VerificationDecision`, `WIDTHSDKError` | Result |
+| `WIDTHMobileSDK`, `View.widthMobileSDK`, `WIDTHCredentials`, `WIDTHApplicant`, `WIDTHStatus`, `WIDTHException`, `WIDTHSDKEvent`, `WIDTHDayNightMode` | Handler-style entry |
+| `SdkEventLogger`, `SdkLogLevel` | Event logging |
 
 ## Upgrading
 
-Bump the version constraint (SPM `from:` / Podfile) and resolve.
+Bump the version in your SPM `from:` or Podfile line, then resolve packages /
+run `pod install`.
 
-
-## Notes
-
-- iOS only (no macOS / Mac Catalyst).
 
 ## Support
 
