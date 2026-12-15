@@ -1,6 +1,6 @@
 # WIDTH Identity Verification iOS SDK
 
-Version: `1.0.16`
+Version: `1.0.17`
 
 A drop-in SDK for WIDTH identity verification (KYC / KYB). Add one package and
 call one entry point; the SDK presents the whole flow full-screen and returns one
@@ -22,7 +22,7 @@ In Xcode, *File → Add Package Dependencies…* and enter
 
 ```swift
 dependencies: [
-    .package(url: "https://github.com/width-com/WidthIdentity-iOS.git", from: "1.0.16"),
+    .package(url: "https://github.com/width-com/WidthIdentity-iOS.git", from: "1.0.17"),
 ],
 targets: [
     .target(name: "MyApp", dependencies: [
@@ -41,7 +41,7 @@ source 'https://github.com/width-com/Specs.git'
 source 'https://cdn.cocoapods.org/'
 
 target 'YourApp' do
-  pod 'WidthIdentity', '~> 1.0.16'
+  pod 'WidthIdentity', '~> 1.0.17'
 end
 ```
 
@@ -80,7 +80,7 @@ final class ViewController: UIViewController {
     func startVerification() throws {
         let input = try VerificationInput(
             credentials: CredentialsConfig(domain: "YOUR_DOMAIN", sdkToken: "YOUR_SDK_TOKEN"),
-            customer: CustomerConfig(customerId: "user-123", email: "user@example.com")
+            customer: CustomerConfig(customerId: "user-123")
         )
 
         WIDTHVerification.present(from: self, input: input) { result in
@@ -101,6 +101,10 @@ final class ViewController: UIViewController {
 }
 ```
 
+Your server gets `sdkToken` and your domains from WIDTH with your API credentials: pass
+`sdkToken` as issued, and as `domain` the `id` of the domain to verify in (usually the
+one with code `DEFAULT`).
+
 In SwiftUI, use the modifier — the `input` closure runs when the flow opens:
 
 ```swift
@@ -108,16 +112,15 @@ Button("Verify") { presenting = true }
     .widthVerification(isPresented: $presenting, input: {
         try VerificationInput(
             credentials: CredentialsConfig(domain: "YOUR_DOMAIN", sdkToken: "YOUR_SDK_TOKEN"),
-            customer: CustomerConfig(customerId: customerId, email: email)
+            customer: CustomerConfig(customerId: customerId)
         )
     }) { result in
         // same VerificationResult as above
     }
 ```
 
-- `customerId` (your user's ID, up to 128 characters) and `email` (up to 254) are
-  both required. The next launch for the same customer resumes their unfinished
-  verification.
+- `customerId` (your user's ID) is the only required field.
+  The next launch for the same customer resumes their unfinished verification.
 - Invalid input throws `WIDTHSDKError.invalidInput` when `VerificationInput` is
   built; from the SwiftUI `input` closure it arrives as `.failed(code: "W-INIT-101", …)`.
 
@@ -130,17 +133,23 @@ Button("Verify") { presenting = true }
 | `language` | `.en` | `.en` / `.zh`; the device language is not followed |
 | `theme` | `ThemeConfig(themeMode: .system)` | `.system` / `.light` / `.dark` |
 | `customFields` | — | Values for the **Custom Fields** of the workflow's Flow Event node (below) |
-| `eventFields` | — | Values for the **Fields** declared on the event (below) |
+| `eventFields` | — | Values for the **Fields** declared on the event, and the customer's `email` / `phone` (below) |
 | `shareToken` | — | A Reusable KYC share token received from a partner (below) |
 | `eventLogger` | — | Receives SDK events ([Event logging](#event-logging-optional)) |
+
+Length limits: `customerId` 128 characters, `workflowId` 64 (no spaces), `shareToken`
+256; in `eventFields`, `email` 254 and `phone` 64.
 
 **`customFields` / `eventFields`**
 
 ```swift
 customFields: ["amount": "50000", "currency": "USDT"],
-eventFields: ["riskLevel": "HIGH"],
+eventFields: ["email": "user@example.com", "phone": "+6581234567", "riskLevel": "HIGH"],
 ```
 
+- The customer's email and phone, if you have them, go in `eventFields` as `email`
+  / `phone` (strings). Both are optional. A `customerId` keeps the email it was
+  first launched with; launching it with a different email fails.
 - Values: strings, numbers, booleans, `nil`, arrays and dictionaries — at most
   16,384 characters as JSON. Send money and other exact decimals as strings. For
   a value in a variable, write `.string(x)`, `.int(x)`, `.bool(x)`, `.double(x)`
@@ -163,16 +172,15 @@ The event is available on iOS only while the workflow created most recently unde
 it is published with iOS ticked; otherwise the launch fails with `W-INIT-413`.
 
 **`shareToken`** — if a partner shared a customer's verified profile with you,
-pass the token you received (up to 256 characters). When the workflow has a
-Reusable Identity / Reusable Width ID step, the SDK asks the customer whether to
-reuse it.
+pass the token you received. When the workflow has a Reusable Identity / Reusable
+Width ID step, the SDK asks the customer whether to reuse it.
 
 ### Handler-style entry (alternative)
 
 ```swift
 let sdk = WIDTHMobileSDK(accessToken: "YOUR_SDK_TOKEN")
 sdk.credentials = .init(domain: "YOUR_DOMAIN")
-sdk.applicant   = .init(customerId: "user-123", email: "user@example.com")
+sdk.applicant   = .init(customerId: "user-123")
 sdk.verificationHandler { isApproved in /* final decision */ }
 sdk.onStatusDidChange { sdk, status in
     if let fail = sdk.failReason { print("failed:", fail.code, fail.message) }
@@ -208,6 +216,8 @@ Same flow and options: `eventType`, `workflowId`, `language`, `dayNightMode`,
   names it. The verification stays open, so the next launch shows the same error
   until the workflow is changed or the SDK upgraded; cancel verifications already
   stuck there on the server side. Pop-up Message steps need SDK 1.0.16 or later.
+- `W-RISK-102` — the SDK could not connect in time. If the network is fine, the
+  `sdkToken` is usually from another environment: use your production credentials.
 
 ## Event logging (optional)
 
@@ -239,6 +249,9 @@ Everything public is in the `WidthIdentity` module.
 
 Bump the version in your SPM `from:` or Podfile line, then resolve packages /
 run `pod install`.
+
+**1.0.17:** `CustomerConfig` and `WIDTHApplicant` no longer take `email`. If you
+have it, pass it in `eventFields` as `"email"` (and a phone number as `"phone"`).
 
 
 ## Support
