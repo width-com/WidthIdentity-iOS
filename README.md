@@ -148,8 +148,9 @@ eventFields: ["email": "user@example.com", "phone": "+6581234567", "riskLevel": 
 ```
 
 - The customer's email and phone, if you have them, go in `eventFields` as `email`
-  / `phone` (strings). Both are optional. A `customerId` keeps the email it was
-  first launched with; launching it with a different email fails.
+  / `phone` (strings). Both are optional. Each `customerId` is bound to the first
+  email it is launched with, and an email to one `customerId`; a launch that breaks
+  this fails with `W-INIT-411`.
 - Values: strings, numbers, booleans, `nil`, arrays and dictionaries — at most
   16,384 characters as JSON. Send money and other exact decimals as strings. For
   a value in a variable, write `.string(x)`, `.int(x)`, `.bool(x)`, `.double(x)`
